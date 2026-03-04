@@ -110,7 +110,7 @@ if st.button("Guardar gasto"):
         with open(DATA_FILE, "w") as f:
             json.dump(datos, f)
         st.success("Gasto guardado correctamente ✅")
-        st.experimental_rerun()
+        st.rerun()
     else:
         st.error("Completá los campos correctamente")
 
@@ -206,16 +206,27 @@ with col_presupuesto:
             st.experimental_rerun()
 
 with col_total:
+    # Color según presupuesto
     color = "green"
     if presupuesto_mes:
         if total > presupuesto_mes:
             color = "red"
         elif total >= 0.8 * presupuesto_mes:
             color = "orange"
-    st.markdown(f"**Total Gastado del Mes:** <span style='color:{color}; font-size:24px;'>${total:,}</span>", unsafe_allow_html=True)
+    
+    # Mostrar total de forma compatible con móviles
+    total_mostrado = total if total is not None else 0
+    st.markdown(
+        f"**Total Gastado del Mes:** "
+        f"<span style='color:{color}; font-size:24px;'>${'{:,}'.format(total_mostrado)}</span>",
+        unsafe_allow_html=True
+    )
 
+    # Gráfico de pastel
     fig = px.pie(df, names="categoria", values="monto")
-    st.plotly_chart(fig)
+    st.plotly_chart(fig, use_container_width=True, key=str(id(fig)))
+
+    
 
 # ---------------- EXPORTAR PDF Y BORRAR MES ----------------
 col1, col2 = st.columns(2)
@@ -265,3 +276,49 @@ if df_anual:
     total_anual = df_anual_df["monto"].sum()
     st.markdown(f"**Total Gastado en el Año:** <span style='color:purple; font-size:20px;'>${total_anual:,}</span>", unsafe_allow_html=True)
     st.dataframe(df_anual_df)
+    # ---------------- BACKUP Y RESTAURACIÓN ----------------
+st.subheader("Backup de Datos")
+
+col_backup1, col_backup2 = st.columns(2)
+
+# EXPORTAR
+with col_backup1:
+    backup_data = {
+        "datos": datos,
+        "presupuestos": presupuestos
+    }
+
+    st.download_button(
+        label="📤 Descargar Backup Completo",
+        data=json.dumps(backup_data, indent=4),
+        file_name="backup_administrador_dinero.json",
+        mime="application/json",
+        key="download_backup_unico"
+    )
+
+# IMPORTAR
+with col_backup2:
+    uploaded_file = st.file_uploader(
+        "📥 Importar Backup",
+        type="json",
+        key="upload_backup_unico"
+    )
+
+    if uploaded_file is not None:
+        try:
+            contenido = json.load(uploaded_file)
+
+            datos_actualizados = contenido.get("datos", {})
+            presupuestos_actualizados = contenido.get("presupuestos", {})
+
+            with open(DATA_FILE, "w") as f:
+                json.dump(datos_actualizados, f)
+
+            with open(PRESUPUESTO_FILE, "w") as f:
+                json.dump(presupuestos_actualizados, f)
+
+            st.success("Backup restaurado correctamente ✅")
+            st.info("Refrescá la página para ver los cambios.")
+
+        except Exception:
+            st.error("Error al importar el archivo. Verificá que sea un backup válido.")
